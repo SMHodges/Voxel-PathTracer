@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
@@ -13,11 +14,15 @@ $dxc = Join-Path $root 'tools\dxc\bin\x64\dxc.exe'
 if (-not (Test-Path $dxc)) {
     Write-Host 'downloading portable DXC into tools/dxc...'
     New-Item -ItemType Directory -Force -Path (Join-Path $root 'tools\dxc') | Out-Null
-    $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/latest' -Headers @{'User-Agent'='voxel-pt-build'}
+    $headers = @{ 'User-Agent' = 'voxel-pt-build' }
+    if ($env:GITHUB_TOKEN) {
+        $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)"
+    }
+    $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/latest' -Headers $headers
     $asset = $rel.assets | Where-Object { $_.name -match '^dxc_.*\.zip$' } | Select-Object -First 1
     if (-not $asset) { throw 'failed to locate DXC windows zip release' }
     $zip = Join-Path $root 'tools\dxc\dxc.zip'
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip
+    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
     Expand-Archive -Path $zip -DestinationPath (Join-Path $root 'tools\dxc') -Force
     Remove-Item $zip -Force
 }
@@ -51,14 +56,14 @@ if ($ShadersOnly) {
 # locate MSVC environment via vswhere
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 if (-not (Test-Path $vswhere)) { throw 'vswhere.exe not found' }
-$vsPath = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
 if (-not $vsPath) { throw 'Visual Studio C++ x64 toolset not found' }
 $vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvars64.bat'
 
 $cppFiles = Get-ChildItem -Path (Join-Path $root 'src') -Filter '*.cpp' | ForEach-Object { "`"$($_.FullName)`"" }
 if (-not $cppFiles) { throw 'no C++ source files found in src/' }
 
-$optFlags = if ($DebugBuild) { '/Od /Zi /RTC1 /MDd' } else { '/O2 /Oi /Ot /GL /MD /DNDEBUG' }
+$optFlags = if ($DebugBuild) { '/Od /Zi /RTC1 /MDd' } else { '/O2 /Oi /Ot /GL /MT /DNDEBUG' }
 $uniFlags = if ($Ansi) { '' } else { '/DUNICODE /D_UNICODE' }
 $linkOpt  = if ($DebugBuild) { '/DEBUG' } else { '/LTCG /OPT:REF /OPT:ICF' }
 $exeOut   = Join-Path $root 'build\voxel_pt.exe'

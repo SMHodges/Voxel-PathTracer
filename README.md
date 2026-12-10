@@ -19,6 +19,11 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 ## Run
 
+- `run.bat` - interactive window using DirectX 12
+- `run_vk.bat` - interactive window using Vulkan
+
+Or run the executable directly:
+
 ```powershell
 .\build\voxel_pt.exe --backend dx12
 .\build\voxel_pt.exe --backend vk
